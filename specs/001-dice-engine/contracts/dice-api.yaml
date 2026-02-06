@@ -1,0 +1,383 @@
+openapi: 3.0.1
+info:
+  title: Dice Rolling Engine API
+  description: |
+    REST API for a cryptographically secure dice rolling engine supporting standard 
+    tabletop RPG notation (NdM format), complex multi-dice expressions, and 
+    advantage/disadvantage mechanics from D&D 5e.
+
+    **Key Features:**
+    - Standard dice notation (e.g., 2d6, 1d20+5, 3d8-2)
+    - Complex expressions (e.g., 2d6+1d4+3)
+    - Advantage/disadvantage rolls (roll twice, take higher/lower)
+    - Cryptographically secure random number generation (CSRNG)
+    - Individual roll visibility with detailed results
+
+    **Performance:** All endpoints respond in <10ms for ≤100 dice rolls.
+  version: 1.0.0
+  contact:
+    name: API Support
+    url: https://github.com/ENESFERA/spec-kit-lab
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+  - url: https://api.example.com
+    description: Production server (example)
+
+tags:
+  - name: rolls
+    description: Dice rolling operations
+
+paths:
+  /api/rolls:
+    post:
+      tags:
+        - rolls
+      summary: Execute a dice roll
+      description: |
+        Parses and executes a dice expression, returning individual roll values and 
+        the calculated total. Supports standard dice notation, complex expressions, 
+        and advantage/disadvantage modes.
+
+        **Examples:**
+        - Simple roll: `{"expression": "2d6"}`
+        - With modifier: `{"expression": "1d20+5"}`
+        - Complex: `{"expression": "2d6+1d4+3"}`
+        - Advantage: `{"expression": "1d20", "mode": "advantage"}`
+      operationId: rollDice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RollRequest"
+            examples:
+              simple:
+                summary: Simple 2d6 roll
+                value:
+                  expression: "2d6"
+              withModifier:
+                summary: 1d20 with +5 modifier
+                value:
+                  expression: "1d20+5"
+              complex:
+                summary: Complex multi-dice expression
+                value:
+                  expression: "2d6+1d4+3"
+              advantage:
+                summary: 1d20 with advantage
+                value:
+                  expression: "1d20"
+                  mode: "advantage"
+              disadvantage:
+                summary: 3d6 with disadvantage
+                value:
+                  expression: "3d6"
+                  mode: "disadvantage"
+      responses:
+        "200":
+          description: Roll executed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RollResult"
+              examples:
+                simple:
+                  summary: Simple 2d6 roll result
+                  value:
+                    id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    expression: "2d6"
+                    mode: "normal"
+                    rolls:
+                      - diceType: "2d6"
+                        values: [4, 5]
+                        subtotal: 9
+                    modifiers: []
+                    total: 9
+                    timestamp: "2026-02-06T12:34:56.789Z"
+                    advantageDetails: null
+                withModifier:
+                  summary: 1d20+5 roll result
+                  value:
+                    id: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+                    expression: "1d20+5"
+                    mode: "normal"
+                    rolls:
+                      - diceType: "1d20"
+                        values: [15]
+                        subtotal: 15
+                    modifiers: [5]
+                    total: 20
+                    timestamp: "2026-02-06T12:35:01.234Z"
+                    advantageDetails: null
+                complex:
+                  summary: Complex 2d6+1d4+3 result
+                  value:
+                    id: "c3d4e5f6-a7b8-9012-cdef-123456789012"
+                    expression: "2d6+1d4+3"
+                    mode: "normal"
+                    rolls:
+                      - diceType: "2d6"
+                        values: [3, 6]
+                        subtotal: 9
+                      - diceType: "1d4"
+                        values: [2]
+                        subtotal: 2
+                    modifiers: [3]
+                    total: 14
+                    timestamp: "2026-02-06T12:35:15.567Z"
+                    advantageDetails: null
+                advantage:
+                  summary: 1d20 advantage result
+                  value:
+                    id: "d4e5f6a7-b8c9-0123-def1-234567890123"
+                    expression: "1d20"
+                    mode: "advantage"
+                    rolls:
+                      - diceType: "1d20"
+                        values: [18]
+                        subtotal: 18
+                    modifiers: []
+                    total: 18
+                    timestamp: "2026-02-06T12:35:30.890Z"
+                    advantageDetails:
+                      roll1Total: 12
+                      roll2Total: 18
+                      selectedTotal: 18
+                      reason: "advantage"
+        "400":
+          description: Invalid dice expression or parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                invalidFormat:
+                  summary: Invalid expression format
+                  value:
+                    error:
+                      code: "INVALID_DICE_EXPRESSION"
+                      message: "Invalid dice expression format"
+                      details:
+                        expression: "2dd6"
+                        reason: "Malformed dice notation"
+                tooManyDice:
+                  summary: Dice count exceeds limit
+                  value:
+                    error:
+                      code: "DICE_COUNT_EXCEEDED"
+                      message: "Dice count exceeds maximum allowed (1000)"
+                      details:
+                        expression: "10000d6"
+                        count: 10000
+                        maxAllowed: 1000
+                invalidSides:
+                  summary: Invalid dice sides
+                  value:
+                    error:
+                      code: "INVALID_DICE_SIDES"
+                      message: "Dice sides must be a positive integer"
+                      details:
+                        expression: "2d0"
+                        sides: 0
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                rngFailure:
+                  summary: Random number generation failed
+                  value:
+                    error:
+                      code: "RNG_FAILURE"
+                      message: "Failed to generate random number"
+                      details:
+                        reason: "System entropy unavailable"
+
+  /api/health:
+    get:
+      tags:
+        - health
+      summary: Health check endpoint
+      description: Returns API health status for monitoring
+      operationId: healthCheck
+      responses:
+        "200":
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                    example: "ok"
+                  timestamp:
+                    type: string
+                    format: date-time
+                    example: "2026-02-06T12:00:00.000Z"
+
+components:
+  schemas:
+    RollRequest:
+      type: object
+      required:
+        - expression
+      properties:
+        expression:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '^(?:\d+d\d+|[+\-]\d+|\s)+$'
+          description: |
+            Dice expression in standard notation. Supports:
+            - Simple rolls: "2d6", "1d20"
+            - With modifiers: "2d6+3", "1d20-2"
+            - Complex: "2d6+1d4+3", "1d20+2d6-1d4+5"
+            - Whitespace allowed: "2d6 + 3" or "2d6+3"
+          example: "2d6+3"
+        mode:
+          type: string
+          enum: [normal, advantage, disadvantage]
+          default: normal
+          description: |
+            Roll mode:
+            - `normal`: Single roll (default)
+            - `advantage`: Roll twice, take higher total (D&D 5e)
+            - `disadvantage`: Roll twice, take lower total (D&D 5e)
+          example: "normal"
+
+    RollResult:
+      type: object
+      required:
+        - id
+        - expression
+        - mode
+        - rolls
+        - modifiers
+        - total
+        - timestamp
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier for this roll result
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        expression:
+          type: string
+          description: Original dice expression that was rolled
+          example: "2d6+1d4+3"
+        mode:
+          type: string
+          enum: [normal, advantage, disadvantage]
+          description: Roll mode that was applied
+          example: "normal"
+        rolls:
+          type: array
+          description: Individual roll results grouped by dice type
+          items:
+            $ref: "#/components/schemas/DiceRollGroup"
+        modifiers:
+          type: array
+          description: Static modifiers applied to the total
+          items:
+            type: integer
+          example: [3]
+        total:
+          type: integer
+          description: Final calculated total (sum of all rolls + modifiers)
+          example: 14
+        timestamp:
+          type: string
+          format: date-time
+          description: UTC timestamp when the roll was executed (ISO 8601)
+          example: "2026-02-06T12:34:56.789Z"
+        advantageDetails:
+          $ref: "#/components/schemas/AdvantageDetails"
+          nullable: true
+          description: Details of advantage/disadvantage roll (null if mode is 'normal')
+
+    DiceRollGroup:
+      type: object
+      required:
+        - diceType
+        - values
+        - subtotal
+      properties:
+        diceType:
+          type: string
+          pattern: '^\d+d\d+$'
+          description: Dice notation for this group (e.g., "2d6")
+          example: "2d6"
+        values:
+          type: array
+          description: Individual die roll results
+          items:
+            type: integer
+            minimum: 1
+          minItems: 1
+          example: [4, 5]
+        subtotal:
+          type: integer
+          description: Sum of all values in this group
+          example: 9
+
+    AdvantageDetails:
+      type: object
+      required:
+        - roll1Total
+        - roll2Total
+        - selectedTotal
+        - reason
+      properties:
+        roll1Total:
+          type: integer
+          description: Total from first roll attempt
+          example: 12
+        roll2Total:
+          type: integer
+          description: Total from second roll attempt
+          example: 18
+        selectedTotal:
+          type: integer
+          description: Which total was selected based on advantage/disadvantage
+          example: 18
+        reason:
+          type: string
+          enum: [advantage, disadvantage]
+          description: Why this total was selected
+          example: "advantage"
+
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code
+              example: "INVALID_DICE_EXPRESSION"
+            message:
+              type: string
+              description: Human-readable error message
+              example: "Invalid dice expression format"
+            details:
+              type: object
+              description: Additional context about the error
+              additionalProperties: true
+              example:
+                expression: "2dd6"
+                reason: "Malformed dice notation"
